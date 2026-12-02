@@ -12,6 +12,8 @@
       --border: #3f3f46;
       --accent: #3b82f6;
       --accent-hover: #2563eb;
+      --stack: #8b5cf6;
+      --stack-hover: #7c3aed;
       --text: #f4f4f5;
       --muted: #a1a1aa;
       --success: #16a34a;
@@ -22,7 +24,7 @@
       font-family: system-ui, -apple-system, sans-serif;
       background: var(--bg);
       color: var(--text);
-      max-width: 820px;
+      max-width: 860px;
       margin: 1.5rem auto;
       padding: 0 1rem 4rem;
       line-height: 1.4;
@@ -81,6 +83,90 @@
       color: #fff;
       border-color: var(--accent);
       font-weight: 600;
+    }
+
+    /* Multi-Snippet Composer Tray */
+    .composer-tray {
+      background: #1e1b2e;
+      border: 1px solid var(--stack);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      display: none;
+    }
+    .composer-tray.active { display: block; }
+    .composer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .composer-title {
+      font-weight: 700;
+      font-size: 0.92rem;
+      color: #ddd6fe;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .count-badge {
+      background: var(--stack);
+      color: #fff;
+      font-size: 0.75rem;
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+    .composer-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    select.sep-select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+    }
+    .composer-items {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .composer-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .composer-item-text {
+      font-size: 0.85rem;
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-word;
+      flex: 1;
+    }
+    .composer-item-label {
+      font-size: 0.72rem;
+      color: #c4b5fd;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+    .composer-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
     /* Snippet Cards */
@@ -159,6 +245,14 @@
       cursor: pointer;
     }
     .icon-btn:hover { color: var(--text); border-color: var(--muted); }
+    .icon-btn.stack-btn {
+      border-color: var(--stack);
+      color: #ddd6fe;
+    }
+    .icon-btn.stack-btn:hover {
+      background: var(--stack);
+      color: #fff;
+    }
     .icon-btn.del:hover { color: #fca5a5; border-color: var(--danger); }
 
     /* Dynamic Variable Modal */
@@ -180,7 +274,23 @@
       width: 100%;
       max-width: 480px;
     }
-    .modal h2 { margin: 0 0 0.75rem; font-size: 1.05rem; }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.75rem;
+      gap: 8px;
+    }
+    .modal h2 { margin: 0; font-size: 1.05rem; }
+    .mode-pill {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+      background: var(--accent);
+      color: #fff;
+    }
+    .mode-pill.stack-mode { background: var(--stack); }
     .field-group { margin-bottom: 10px; }
     .field-group label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; }
     .field-group input,
@@ -238,11 +348,17 @@
       cursor: pointer;
     }
     .btn:hover { background: var(--accent-hover); }
+    .btn-stack {
+      background: var(--stack);
+      color: #fff;
+    }
+    .btn-stack:hover { background: var(--stack-hover); }
     .btn-secondary {
       background: #3f3f46;
       color: var(--text);
     }
     .btn-secondary:hover { background: #52525b; }
+    .btn-sm { padding: 5px 10px; font-size: 0.8rem; }
     .backup-bar {
       display: flex;
       gap: 8px;
@@ -274,11 +390,40 @@
 
   <header>
     <h1>Quick Snippet Launcher</h1>
-    <div class="hint"><kbd>Alt+1..9</kbd> instant copy &bull; <kbd>↑</kbd> <kbd>↓</kbd> navigate &bull; <kbd>Enter</kbd> copy &bull; <kbd>Esc</kbd> clear</div>
+    <div class="hint">
+      <kbd>Alt+1..9</kbd> / <kbd>Enter</kbd> copy &bull;
+      <kbd>Shift+Enter</kbd> / <kbd>Shift+Alt+1..9</kbd> stack &bull;
+      <kbd>Ctrl+Enter</kbd> copy stack
+    </div>
   </header>
 
   <input type="text" id="search" class="search-box" placeholder="Type trigger, category, or keyword..." autofocus autocomplete="off">
   <div id="categories" class="categories"></div>
+
+  <!-- Multi-Snippet Composer Tray -->
+  <div id="composerTray" class="composer-tray">
+    <div class="composer-header">
+      <div class="composer-title">
+        <span>Note Composer Stack</span>
+        <span id="stackCount" class="count-badge">0</span>
+      </div>
+      <div class="composer-controls">
+        <label for="sepSelect" class="hint">Join with:</label>
+        <select id="sepSelect" class="sep-select">
+          <option value="blank">Blank line (Paragraphs)</option>
+          <option value="newline">Single line break</option>
+          <option value="bullets">Bullet points (&bull; )</option>
+        </select>
+        <button class="btn btn-secondary btn-sm" onclick="clearStack()">Clear</button>
+      </div>
+    </div>
+    <div id="composerItems" class="composer-items"></div>
+    <div class="composer-footer">
+      <span class="hint">Add more snippets with <kbd>Shift+Enter</kbd> or <kbd>+ Stack</kbd></span>
+      <button class="btn btn-stack btn-sm" onclick="copyCombinedStack()">Copy Combined Note (Ctrl+Enter)</button>
+    </div>
+  </div>
+
   <div id="list"></div>
 
   <details id="editorDrawer">
@@ -309,12 +454,15 @@
   <!-- Variable Fill Modal -->
   <div id="varModal" class="modal-backdrop">
     <div class="modal">
-      <h2 id="modalTitle">Fill Template Fields</h2>
+      <div class="modal-header">
+        <h2 id="modalTitle">Fill Template Fields</h2>
+        <span id="modalModePill" class="mode-pill">Instant Copy</span>
+      </div>
       <form id="varForm" onsubmit="submitVariables(event)">
         <div id="varFields"></div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel (Esc)</button>
-          <button type="submit" class="btn">Copy Filled Text (Enter)</button>
+          <button type="submit" id="modalSubmitBtn" class="btn">Copy Filled Text (Enter)</button>
         </div>
       </form>
     </div>
@@ -355,6 +503,9 @@
     let selectedIndex = 0;
     let currentFiltered = [];
     let pendingTemplate = null;
+    let pendingTitle = '';
+    let pendingAddToStack = false;
+    let composerStack = [];
 
     const searchInput = document.getElementById('search');
     const listEl = document.getElementById('list');
@@ -400,6 +551,81 @@
       return escapeHTML(text).replace(/(\{\{[^}]+\}\})/g, '<span class="var-highlight">$1</span>');
     }
 
+    function renderComposer() {
+      const tray = document.getElementById('composerTray');
+      const itemsEl = document.getElementById('composerItems');
+      document.getElementById('stackCount').textContent = composerStack.length;
+
+      if (composerStack.length === 0) {
+        tray.classList.remove('active');
+        itemsEl.innerHTML = '';
+        return;
+      }
+
+      tray.classList.add('active');
+      itemsEl.innerHTML = composerStack.map((item, i) => `
+        <div class="composer-item">
+          <div style="flex:1;">
+            <div class="composer-item-label">${i + 1}. ${escapeHTML(item.title)}</div>
+            <div class="composer-item-text">${escapeHTML(item.text)}</div>
+          </div>
+          <div class="action-btns">
+            ${i > 0 ? `<button class="icon-btn" title="Move Up" onclick="moveStackItem(${i}, -1)">↑</button>` : ''}
+            ${i < composerStack.length - 1 ? `<button class="icon-btn" title="Move Down" onclick="moveStackItem(${i}, 1)">↓</button>` : ''}
+            <button class="icon-btn del" title="Remove" onclick="removeStackItem(${i})">✕</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function addToStack(title, text) {
+      composerStack.push({ title, text });
+      renderComposer();
+      searchInput.value = '';
+      selectedIndex = 0;
+      render();
+      searchInput.focus();
+      showToast(`Added "${title}" to stack (${composerStack.length})`);
+    }
+
+    function moveStackItem(index, dir) {
+      const target = index + dir;
+      if (target < 0 || target >= composerStack.length) return;
+      [composerStack[index], composerStack[target]] = [composerStack[target], composerStack[index]];
+      renderComposer();
+    }
+
+    function removeStackItem(index) {
+      composerStack.splice(index, 1);
+      renderComposer();
+    }
+
+    function clearStack() {
+      composerStack = [];
+      renderComposer();
+      searchInput.focus();
+    }
+
+    function copyCombinedStack() {
+      if (composerStack.length === 0) return;
+      const mode = document.getElementById('sepSelect').value;
+      const texts = composerStack.map(item => item.text);
+      let combined = '';
+
+      if (mode === 'bullets') {
+        combined = texts.map(t => `• ${t}`).join('\n');
+      } else if (mode === 'newline') {
+        combined = texts.join('\n');
+      } else {
+        combined = texts.join('\n\n');
+      }
+
+      const count = composerStack.length;
+      composerStack = [];
+      renderComposer();
+      copyToClipboard(combined, `Copied combined note (${count} snippets)!`);
+    }
+
     function render() {
       renderCategories();
       const q = searchInput.value.toLowerCase().trim();
@@ -424,7 +650,7 @@
       }
 
       listEl.innerHTML = currentFiltered.map((s, idx) => `
-        <div class="snippet ${idx === selectedIndex ? 'selected' : ''}" onclick="triggerSnippet(${idx})">
+        <div class="snippet ${idx === selectedIndex ? 'selected' : ''}" onclick="triggerSnippet(${idx}, event.shiftKey)">
           <div>
             <div class="snippet-meta">
               <span class="tag-trigger">${escapeHTML(s.trigger)}</span>
@@ -439,6 +665,7 @@
               ${idx === selectedIndex ? `<kbd>Enter</kbd>` : ''}
             </div>
             <div class="action-btns">
+              <button class="icon-btn stack-btn" title="Add to Note Composer Stack (Shift+Click)" onclick="triggerSnippet(${idx}, true)">+ Stack</button>
               <button class="icon-btn" onclick="editSnippet(${s.originalIndex})">Edit</button>
               <button class="icon-btn del" onclick="deleteSnippet(${s.originalIndex})">Del</button>
             </div>
@@ -447,15 +674,13 @@
       `).join('');
     }
 
-    function triggerSnippet(filteredIdx) {
+    function triggerSnippet(filteredIdx, addToStackMode = false) {
       const item = currentFiltered[filteredIdx];
       if (!item) return;
 
-      // Replace {{Today}} automatically
       const todayStr = new Date().toLocaleDateString('en-US');
       let processedBody = item.body.replace(/\{\{\s*Today\s*\}\}/gi, todayStr);
 
-      // Extract unique {{Token}} definitions (supports {{Label}} and {{Label|Opt1,Opt2}})
       const matches = [...processedBody.matchAll(/\{\{([^}]+)\}\}/g)];
       const seenTokens = new Set();
       const fieldDefs = [];
@@ -476,17 +701,38 @@
       }
 
       if (fieldDefs.length === 0) {
-        copyToClipboard(processedBody);
+        if (addToStackMode) {
+          addToStack(item.title, processedBody);
+        } else {
+          copyToClipboard(processedBody);
+        }
       } else {
-        openVariableModal(item.title, processedBody, fieldDefs);
+        openVariableModal(item.title, processedBody, fieldDefs, addToStackMode);
       }
     }
 
-    function openVariableModal(title, templateBody, fieldDefs) {
+    function openVariableModal(title, templateBody, fieldDefs, addToStackMode) {
       pendingTemplate = templateBody;
-      document.getElementById('modalTitle').textContent = title;
-      const fieldsContainer = document.getElementById('varFields');
+      pendingTitle = title;
+      pendingAddToStack = addToStackMode;
 
+      document.getElementById('modalTitle').textContent = title;
+      const pill = document.getElementById('modalModePill');
+      const submitBtn = document.getElementById('modalSubmitBtn');
+
+      if (addToStackMode) {
+        pill.textContent = 'Adding to Stack';
+        pill.classList.add('stack-mode');
+        submitBtn.textContent = 'Add to Stack (Enter)';
+        submitBtn.className = 'btn btn-stack';
+      } else {
+        pill.textContent = 'Instant Copy';
+        pill.classList.remove('stack-mode');
+        submitBtn.textContent = 'Copy Filled Text (Enter)';
+        submitBtn.className = 'btn';
+      }
+
+      const fieldsContainer = document.getElementById('varFields');
       fieldsContainer.innerHTML = fieldDefs.map((field, i) => {
         if (field.options && field.options.length > 0) {
           const optsHTML = field.options
@@ -516,6 +762,8 @@
     function closeModal() {
       modalEl.style.display = 'none';
       pendingTemplate = null;
+      pendingTitle = '';
+      pendingAddToStack = false;
       searchInput.focus();
     }
 
@@ -529,11 +777,26 @@
         const escaped = rawToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         finalText = finalText.replace(new RegExp(`\\{\\{\\s*${escaped}\\s*\\}\\}`, 'g'), ctrl.value.trim());
       });
+
+      const shouldStack = pendingAddToStack;
+      const title = pendingTitle;
       closeModal();
-      copyToClipboard(finalText);
+
+      if (shouldStack) {
+        addToStack(title, finalText);
+      } else {
+        copyToClipboard(finalText);
+      }
     }
 
-    async function copyToClipboard(text) {
+    function showToast(msg = 'Copied to clipboard!') {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.style.display = 'block';
+      setTimeout(() => toast.style.display = 'none', 1700);
+    }
+
+    async function copyToClipboard(text, message = 'Copied to clipboard!') {
       try {
         await navigator.clipboard.writeText(text);
       } catch (err) {
@@ -544,32 +807,36 @@
         document.execCommand('copy');
         document.body.removeChild(ta);
       }
-      const toast = document.getElementById('toast');
-      toast.style.display = 'block';
-      setTimeout(() => toast.style.display = 'none', 1600);
+      showToast(message);
     }
 
-    // Keyboard navigation & Alt+1..9 quick copy
+    // Keyboard navigation, Alt+1..9 quick copy, Shift+Enter stacking, Ctrl+Enter copy stack
     document.addEventListener('keydown', (e) => {
       if (modalEl.style.display === 'flex') {
         if (e.key === 'Escape') {
           closeModal();
         } else if (e.key === 'Enter' && document.activeElement.tagName === 'SELECT') {
-          // Allow pressing Enter directly while a dropdown select is focused
           e.preventDefault();
           document.getElementById('varForm').requestSubmit();
         }
         return;
       }
 
-      // Alt+1 through Alt+9 instant copy (works even while typing in search box)
-      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      // Ctrl+Enter copies the entire combined stack
+      if (e.ctrlKey && e.key === 'Enter' && composerStack.length > 0) {
+        e.preventDefault();
+        copyCombinedStack();
+        return;
+      }
+
+      // Alt+1..9 instant copy, or Shift+Alt+1..9 add to stack
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
         const match = e.code.match(/^Digit([1-9])$/);
         if (match) {
           const targetIdx = parseInt(match[1], 10) - 1;
           if (targetIdx < currentFiltered.length) {
             e.preventDefault();
-            triggerSnippet(targetIdx);
+            triggerSnippet(targetIdx, e.shiftKey);
           }
           return;
         }
@@ -594,7 +861,7 @@
         }
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        triggerSnippet(selectedIndex);
+        triggerSnippet(selectedIndex, e.shiftKey);
       } else if (e.key === 'Escape') {
         searchInput.value = '';
         activeCategory = 'All';
