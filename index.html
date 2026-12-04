@@ -17,6 +17,7 @@
       --text: #f4f4f5;
       --muted: #a1a1aa;
       --success: #16a34a;
+      --warning: #d97706;
       --danger: #dc2626;
     }
     * { box-sizing: border-box; }
@@ -37,7 +38,24 @@
       gap: 12px;
       flex-wrap: wrap;
     }
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
     h1 { font-size: 1.2rem; margin: 0; font-weight: 600; color: var(--text); }
+    .sync-badge {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+      background: #3f3f46;
+      color: #e4e4e7;
+    }
+    .sync-badge.synced { background: rgba(22, 163, 74, 0.2); color: #86efac; border: 1px solid rgba(22, 163, 74, 0.5); }
+    .sync-badge.warn { background: rgba(217, 119, 6, 0.2); color: #fcd34d; border: 1px solid rgba(217, 119, 6, 0.5); }
+    .sync-badge.err { background: rgba(220, 38, 38, 0.2); color: #fca5a5; border: 1px solid rgba(220, 38, 38, 0.5); }
+
     .hint { font-size: 0.8rem; color: var(--muted); }
     kbd {
       background: var(--surface);
@@ -348,15 +366,9 @@
       cursor: pointer;
     }
     .btn:hover { background: var(--accent-hover); }
-    .btn-stack {
-      background: var(--stack);
-      color: #fff;
-    }
+    .btn-stack { background: var(--stack); color: #fff; }
     .btn-stack:hover { background: var(--stack-hover); }
-    .btn-secondary {
-      background: #3f3f46;
-      color: var(--text);
-    }
+    .btn-secondary { background: #3f3f46; color: var(--text); }
     .btn-secondary:hover { background: #52525b; }
     .btn-sm { padding: 5px 10px; font-size: 0.8rem; }
     .backup-bar {
@@ -389,10 +401,13 @@
 <body>
 
   <header>
-    <h1>Quick Snippet Launcher</h1>
+    <div class="title-row">
+      <h1>Quick Snippet Launcher</h1>
+      <span id="syncStatus" class="sync-badge">Connecting...</span>
+    </div>
     <div class="hint">
       <kbd>Alt+1..9</kbd> / <kbd>Enter</kbd> copy &bull;
-      <kbd>Shift+Enter</kbd> / <kbd>Shift+Alt+1..9</kbd> stack &bull;
+      <kbd>Shift+Enter</kbd> stack &bull;
       <kbd>Ctrl+Enter</kbd> copy stack
     </div>
   </header>
@@ -445,9 +460,8 @@
 
     <div class="backup-bar">
       <button class="btn btn-secondary" onclick="exportJSON()">Export JSON Backup</button>
-      <button class="btn btn-secondary" onclick="document.getElementById('importFile').click()">Import JSON</button>
+      <button class="btn btn-secondary" onclick="document.getElementById('importFile').click()">Import JSON (Syncs to Cloud)</button>
       <input type="file" id="importFile" accept=".json" style="display:none;" onchange="importJSON(event)">
-      <span class="hint">Tip: Export backups regularly in case IT clears browser data.</span>
     </div>
   </details>
 
@@ -470,7 +484,26 @@
 
   <div id="toast" class="toast">Copied to clipboard!</div>
 
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. PASTE YOUR FIREBASE CONFIG OBJECT BELOW
+    // =========================================================================
+ const firebaseConfig = {
+    apiKey: "AIzaSyBxVQzmB0DXICTSFSI8ZJ3v162DlHTpdVM",
+    authDomain: "quick-snippets-b111f.firebaseapp.com",
+    projectId: "quick-snippets-b111f",
+    storageBucket: "quick-snippets-b111f.firebasestorage.app",
+    messagingSenderId: "680703204767",
+    appId: "1:680703204767:web:6238e40a40f91e4490b1aa"
+  };
+
+    // 2. SET YOUR PRIVATE SECRET SYNC KEY (Must be at least 16 characters)
+    const SYNC_KEY = "Maple-drift-8-qz";
+    // =========================================================================
+
     const defaultSnippets = [
       {
         trigger: 'tls',
@@ -483,18 +516,6 @@
         category: 'Titles',
         title: 'POA & Title Packet Sent',
         body: 'Mailed {{State|AZ,TX,FL,LA}} Power of Attorney and odometer disclosure packet to {{Recipient|Vehicle Owner,Lienholder,Authorized Rep}} on {{Today}}. Advised to sign in blue/black ink and return via prepaid envelope.'
-      },
-      {
-        trigger: 'lien',
-        category: 'Titles',
-        title: 'Lienholder Letter of Guarantee',
-        body: 'Contacted {{Lienholder}} to verify payoff quote good through {{PayoffDate}}. Requested Letter of Guarantee and title release confirmation.'
-      },
-      {
-        trigger: 'fup',
-        category: 'Follow-Up',
-        title: 'Outbound Title Follow-Up',
-        body: 'Placed outbound call to {{Contact|Vehicle Owner,Lienholder,Dealership}} regarding outstanding title documents. Left voicemail requesting callback to confirm packet receipt.'
       }
     ];
 
@@ -506,23 +527,73 @@
     let pendingTitle = '';
     let pendingAddToStack = false;
     let composerStack = [];
+    let docRef = null;
 
     const searchInput = document.getElementById('search');
     const listEl = document.getElementById('list');
     const catEl = document.getElementById('categories');
     const modalEl = document.getElementById('varModal');
+    const syncBadge = document.getElementById('syncStatus');
 
-    // Auto-focus search whenever window/tab gains focus
+    function setSyncStatus(text, type = '') {
+      syncBadge.textContent = text;
+      syncBadge.className = `sync-badge ${type}`;
+    }
+
+    // Initialize Firebase Firestore Sync
+    function initCloudSync() {
+      if (firebaseConfig.apiKey === "PASTE_YOUR_API_KEY" || SYNC_KEY.length < 16) {
+        setSyncStatus("Local Only (Configure Firebase)", "warn");
+        return;
+      }
+
+      try {
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        docRef = doc(db, "snippetLibraries", SYNC_KEY);
+
+        onSnapshot(docRef, (snapshot) => {
+          if (snapshot.exists() && Array.isArray(snapshot.data().snippets)) {
+            snippets = snapshot.data().snippets;
+            localStorage.setItem('work_snippets_v2', JSON.stringify(snippets));
+            render();
+            setSyncStatus("Cloud Synced", "synced");
+          } else {
+            // First-time initialization: seed cloud DB with current snippets
+            persistSnippets();
+          }
+        }, (error) => {
+          console.error("Firestore sync error:", error);
+          setSyncStatus("Cloud Blocked / Offline", "err");
+        });
+      } catch (err) {
+        console.error("Firebase init failed:", err);
+        setSyncStatus("Config Error", "err");
+      }
+    }
+
+    async function persistSnippets() {
+      localStorage.setItem('work_snippets_v2', JSON.stringify(snippets));
+      if (!docRef) return;
+      setSyncStatus("Saving...", "warn");
+      try {
+        await setDoc(docRef, {
+          snippets,
+          updatedAt: new Date().toISOString()
+        });
+        setSyncStatus("Cloud Synced", "synced");
+      } catch (err) {
+        console.error("Cloud save failed:", err);
+        setSyncStatus("Save Failed (Check Rules/Network)", "err");
+      }
+    }
+
     window.addEventListener('focus', () => {
       if (modalEl.style.display !== 'flex' && !document.getElementById('editorDrawer').open) {
         searchInput.focus();
         searchInput.select();
       }
     });
-
-    function saveToStorage() {
-      localStorage.setItem('work_snippets_v2', JSON.stringify(snippets));
-    }
 
     function escapeHTML(str) {
       return str
@@ -540,12 +611,12 @@
       `).join('');
     }
 
-    function setCategory(cat) {
+    window.setCategory = function(cat) {
       activeCategory = cat;
       selectedIndex = 0;
       render();
       searchInput.focus();
-    }
+    };
 
     function formatPreview(text) {
       return escapeHTML(text).replace(/(\{\{[^}]+\}\})/g, '<span class="var-highlight">$1</span>');
@@ -588,25 +659,25 @@
       showToast(`Added "${title}" to stack (${composerStack.length})`);
     }
 
-    function moveStackItem(index, dir) {
+    window.moveStackItem = function(index, dir) {
       const target = index + dir;
       if (target < 0 || target >= composerStack.length) return;
       [composerStack[index], composerStack[target]] = [composerStack[target], composerStack[index]];
       renderComposer();
-    }
+    };
 
-    function removeStackItem(index) {
+    window.removeStackItem = function(index) {
       composerStack.splice(index, 1);
       renderComposer();
-    }
+    };
 
-    function clearStack() {
+    window.clearStack = function() {
       composerStack = [];
       renderComposer();
       searchInput.focus();
-    }
+    };
 
-    function copyCombinedStack() {
+    window.copyCombinedStack = function() {
       if (composerStack.length === 0) return;
       const mode = document.getElementById('sepSelect').value;
       const texts = composerStack.map(item => item.text);
@@ -624,7 +695,7 @@
       composerStack = [];
       renderComposer();
       copyToClipboard(combined, `Copied combined note (${count} snippets)!`);
-    }
+    };
 
     function render() {
       renderCategories();
@@ -674,7 +745,7 @@
       `).join('');
     }
 
-    function triggerSnippet(filteredIdx, addToStackMode = false) {
+    window.triggerSnippet = function(filteredIdx, addToStackMode = false) {
       const item = currentFiltered[filteredIdx];
       if (!item) return;
 
@@ -709,7 +780,7 @@
       } else {
         openVariableModal(item.title, processedBody, fieldDefs, addToStackMode);
       }
-    }
+    };
 
     function openVariableModal(title, templateBody, fieldDefs, addToStackMode) {
       pendingTemplate = templateBody;
@@ -759,15 +830,15 @@
       setTimeout(() => document.getElementById('var_0').focus(), 20);
     }
 
-    function closeModal() {
+    window.closeModal = function() {
       modalEl.style.display = 'none';
       pendingTemplate = null;
       pendingTitle = '';
       pendingAddToStack = false;
       searchInput.focus();
-    }
+    };
 
-    function submitVariables(e) {
+    window.submitVariables = function(e) {
       e.preventDefault();
       if (!pendingTemplate) return;
       let finalText = pendingTemplate;
@@ -787,7 +858,7 @@
       } else {
         copyToClipboard(finalText);
       }
-    }
+    };
 
     function showToast(msg = 'Copied to clipboard!') {
       const toast = document.getElementById('toast');
@@ -810,7 +881,6 @@
       showToast(message);
     }
 
-    // Keyboard navigation, Alt+1..9 quick copy, Shift+Enter stacking, Ctrl+Enter copy stack
     document.addEventListener('keydown', (e) => {
       if (modalEl.style.display === 'flex') {
         if (e.key === 'Escape') {
@@ -822,14 +892,12 @@
         return;
       }
 
-      // Ctrl+Enter copies the entire combined stack
       if (e.ctrlKey && e.key === 'Enter' && composerStack.length > 0) {
         e.preventDefault();
         copyCombinedStack();
         return;
       }
 
-      // Alt+1..9 instant copy, or Shift+Alt+1..9 add to stack
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
         const match = e.code.match(/^Digit([1-9])$/);
         if (match) {
@@ -876,8 +944,8 @@
       render();
     });
 
-    // CRUD Operations
-    function saveSnippet() {
+    // CRUD Operations (now sync automatically to Firestore)
+    window.saveSnippet = function() {
       const trigger = document.getElementById('inpTrigger').value.trim();
       const category = document.getElementById('inpCategory').value.trim() || 'General';
       const title = document.getElementById('inpTitle').value.trim();
@@ -892,12 +960,12 @@
       } else {
         snippets.unshift(entry);
       }
-      saveToStorage();
+      persistSnippets();
       resetForm();
       render();
-    }
+    };
 
-    function editSnippet(idx) {
+    window.editSnippet = function(idx) {
       const s = snippets[idx];
       document.getElementById('editIndex').value = idx;
       document.getElementById('inpTrigger').value = s.trigger;
@@ -908,16 +976,16 @@
       document.getElementById('cancelEditBtn').style.display = 'inline-block';
       document.getElementById('editorDrawer').open = true;
       document.getElementById('inpTrigger').focus();
-    }
+    };
 
-    function deleteSnippet(idx) {
+    window.deleteSnippet = function(idx) {
       if (!confirm(`Delete "${snippets[idx].title}"?`)) return;
       snippets.splice(idx, 1);
-      saveToStorage();
+      persistSnippets();
       render();
-    }
+    };
 
-    function resetForm() {
+    window.resetForm = function() {
       document.getElementById('editIndex').value = '-1';
       document.getElementById('inpTrigger').value = '';
       document.getElementById('inpCategory').value = '';
@@ -925,10 +993,9 @@
       document.getElementById('inpBody').value = '';
       document.getElementById('editorSummary').textContent = '+ Add New Snippet / Manage Backups';
       document.getElementById('cancelEditBtn').style.display = 'none';
-    }
+    };
 
-    // JSON Backup & Restore
-    function exportJSON() {
+    window.exportJSON = function() {
       const blob = new Blob([JSON.stringify(snippets, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -936,9 +1003,9 @@
       a.download = `snippets-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-    }
+    };
 
-    function importJSON(event) {
+    window.importJSON = function(event) {
       const file = event.target.files[0];
       if (!file) return;
       const reader = new FileReader();
@@ -947,18 +1014,19 @@
           const imported = JSON.parse(e.target.result);
           if (!Array.isArray(imported)) throw new Error('Invalid format');
           snippets = imported;
-          saveToStorage();
+          persistSnippets();
           render();
-          alert(`Imported ${snippets.length} snippets successfully.`);
+          showToast(`Imported & synced ${snippets.length} snippets!`);
         } catch (err) {
           alert('Invalid JSON backup file.');
         }
       };
       reader.readAsText(file);
       event.target.value = '';
-    }
+    };
 
     render();
+    initCloudSync();
   </script>
 </body>
 </html>
