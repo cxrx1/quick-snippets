@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -290,7 +291,9 @@
       border-radius: 10px;
       padding: 1.25rem;
       width: 100%;
-      max-width: 480px;
+      max-width: 520px;
+      max-height: 90vh;
+      overflow-y: auto;
     }
     .modal-header {
       display: flex;
@@ -310,7 +313,21 @@
     }
     .mode-pill.stack-mode { background: var(--stack); }
     .field-group { margin-bottom: 10px; }
-    .field-group label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; }
+    .field-group label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .dep-tag {
+      font-size: 0.7rem;
+      color: #93c5fd;
+      background: rgba(59, 130, 246, 0.15);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
     .field-group input,
     .field-group select {
       width: 100%;
@@ -323,6 +340,25 @@
     }
     .field-group input:focus,
     .field-group select:focus { outline: none; border-color: var(--accent); }
+    .live-preview-box {
+      margin-top: 12px;
+      padding: 10px;
+      background: var(--bg);
+      border: 1px dashed var(--border);
+      border-radius: 6px;
+      font-size: 0.84rem;
+      color: #d4d4d8;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .live-preview-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
     .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 1rem; }
 
     /* Editor & Backup Drawer */
@@ -354,6 +390,13 @@
       font-size: 0.78rem;
       color: var(--muted);
       margin-top: 6px;
+      line-height: 1.5;
+    }
+    .syntax-help code {
+      background: var(--bg);
+      padding: 1px 4px;
+      border-radius: 3px;
+      color: #fbbf24;
     }
     .btn {
       background: var(--accent);
@@ -445,13 +488,16 @@
     <summary id="editorSummary">+ Add New Snippet / Manage Backups</summary>
     <input type="hidden" id="editIndex" value="-1">
     <div class="form-grid">
-      <input type="text" id="inpTrigger" class="std" placeholder="Trigger (e.g., poa)">
-      <input type="text" id="inpCategory" class="std" placeholder="Category (e.g., Titles)">
-      <input type="text" id="inpTitle" class="std" placeholder="Title (e.g., POA Packet Mailed)">
+      <input type="text" id="inpTrigger" class="std" placeholder="Trigger (e.g., vtl)">
+      <input type="text" id="inpCategory" class="std" placeholder="Category (e.g., Total Loss)">
+      <input type="text" id="inpTitle" class="std" placeholder="Title (e.g., V1 / V2 Vehicle Note)">
     </div>
     <textarea id="inpBody" class="std" rows="4" placeholder="Snippet text..."></textarea>
     <div class="syntax-help">
-      Placeholders: <code>{{Name}}</code> for text input &bull; <code>{{State|AZ,TX,FL,LA}}</code> for dropdown menu &bull; <code>{{Today}}</code> for current date.
+      <strong>Placeholders:</strong><br>
+      &bull; Text input: <code>{{OwnerName}}</code> &nbsp;|&nbsp; Auto-date: <code>{{Today}}</code><br>
+      &bull; Dropdown: <code>{{Vehicle|V1,V2}}</code><br>
+      &bull; Conditional dropdown: <code>{{Party @ Vehicle | V1: Insured, Named Driver ; V2: Claimant, Adverse Carrier}}</code>
     </div>
     <div style="display:flex; gap:8px; margin-top:10px;">
       <button class="btn" onclick="saveSnippet()">Save Snippet</button>
@@ -474,6 +520,10 @@
       </div>
       <form id="varForm" onsubmit="submitVariables(event)">
         <div id="varFields"></div>
+        <div class="live-preview-box">
+          <div class="live-preview-label">Live Preview</div>
+          <div id="modalPreviewText"></div>
+        </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel (Esc)</button>
           <button type="submit" id="modalSubmitBtn" class="btn">Copy Filled Text (Enter)</button>
@@ -491,20 +541,26 @@
     // =========================================================================
     // 1. PASTE YOUR FIREBASE CONFIG OBJECT BELOW
     // =========================================================================
- const firebaseConfig = {
-    apiKey: "AIzaSyBxVQzmB0DXICTSFSI8ZJ3v162DlHTpdVM",
-    authDomain: "quick-snippets-b111f.firebaseapp.com",
-    projectId: "quick-snippets-b111f",
-    storageBucket: "quick-snippets-b111f.firebasestorage.app",
-    messagingSenderId: "680703204767",
-    appId: "1:680703204767:web:6238e40a40f91e4490b1aa"
-  };
+    const firebaseConfig = {
+      apiKey: "PASTE_YOUR_API_KEY",
+      authDomain: "PASTE_YOUR_AUTH_DOMAIN",
+      projectId: "PASTE_YOUR_PROJECT_ID",
+      storageBucket: "PASTE_YOUR_STORAGE_BUCKET",
+      messagingSenderId: "PASTE_YOUR_MESSAGING_SENDER_ID",
+      appId: "PASTE_YOUR_APP_ID"
+    };
 
     // 2. SET YOUR PRIVATE SECRET SYNC KEY (Must be at least 16 characters)
     const SYNC_KEY = "Maple-drift-8-qz";
     // =========================================================================
 
     const defaultSnippets = [
+      {
+        trigger: 'vtl',
+        category: 'Total Loss',
+        title: 'V1 / V2 Total Loss Contact',
+        body: 'Spoke with {{Party @ Vehicle | V1: Insured, Named Driver, Agent ; V2: Claimant, Claimant Attorney, Adverse Carrier}} regarding {{Vehicle|V1,V2}} total loss valuation. Reviewed {{Handling @ Vehicle | V1: Collision settlement, deductible, and rental end date ; V2: Property Damage liability limits and out-of-pocket rental}}.'
+      },
       {
         trigger: 'tls',
         category: 'Total Loss',
@@ -526,6 +582,7 @@
     let pendingTemplate = null;
     let pendingTitle = '';
     let pendingAddToStack = false;
+    let activeFieldDefs = [];
     let composerStack = [];
     let docRef = null;
 
@@ -540,7 +597,6 @@
       syncBadge.className = `sync-badge ${type}`;
     }
 
-    // Initialize Firebase Firestore Sync
     function initCloudSync() {
       if (firebaseConfig.apiKey === "PASTE_YOUR_API_KEY" || SYNC_KEY.length < 16) {
         setSyncStatus("Local Only (Configure Firebase)", "warn");
@@ -559,7 +615,6 @@
             render();
             setSyncStatus("Cloud Synced", "synced");
           } else {
-            // First-time initialization: seed cloud DB with current snippets
             persistSnippets();
           }
         }, (error) => {
@@ -745,6 +800,38 @@
       `).join('');
     }
 
+    // Parse {{Label}}, {{Label|Opt1,Opt2}}, and {{Child @ Parent | P1: A, B ; P2: C, D}}
+    function parseTokenDefinition(rawToken) {
+      const pipeIdx = rawToken.indexOf('|');
+      if (pipeIdx === -1) {
+        return { rawToken, label: rawToken, parentLabel: null, options: null, branchMap: null };
+      }
+
+      const headerPart = rawToken.slice(0, pipeIdx).trim();
+      const bodyPart = rawToken.slice(pipeIdx + 1).trim();
+      const atIdx = headerPart.indexOf('@');
+
+      if (atIdx !== -1) {
+        const label = headerPart.slice(0, atIdx).trim();
+        const parentLabel = headerPart.slice(atIdx + 1).trim();
+        const branchMap = {};
+
+        bodyPart.split(';').forEach(branch => {
+          const colonIdx = branch.indexOf(':');
+          if (colonIdx !== -1) {
+            const key = branch.slice(0, colonIdx).trim();
+            const opts = branch.slice(colonIdx + 1).split(',').map(o => o.trim()).filter(Boolean);
+            if (key) branchMap[key] = opts;
+          }
+        });
+
+        return { rawToken, label, parentLabel, options: null, branchMap };
+      }
+
+      const options = bodyPart.split(',').map(o => o.trim()).filter(Boolean);
+      return { rawToken, label: headerPart, parentLabel: null, options, branchMap: null };
+    }
+
     window.triggerSnippet = function(filteredIdx, addToStackMode = false) {
       const item = currentFiltered[filteredIdx];
       if (!item) return;
@@ -760,32 +847,102 @@
         const rawToken = m[1].trim();
         if (seenTokens.has(rawToken)) continue;
         seenTokens.add(rawToken);
-
-        const pipeIdx = rawToken.indexOf('|');
-        if (pipeIdx !== -1) {
-          const label = rawToken.slice(0, pipeIdx).trim();
-          const options = rawToken.slice(pipeIdx + 1).split(',').map(o => o.trim()).filter(Boolean);
-          fieldDefs.push({ rawToken, label, options });
-        } else {
-          fieldDefs.push({ rawToken, label: rawToken, options: null });
-        }
+        fieldDefs.push(parseTokenDefinition(rawToken));
       }
 
-      if (fieldDefs.length === 0) {
+      // Ensure parent fields appear before dependent child fields in the modal
+      const orderedDefs = [];
+      const remaining = [...fieldDefs];
+      let guard = 0;
+      while (remaining.length > 0 && guard < 20) {
+        guard++;
+        const next = remaining.shift();
+        const parentStillPending = next.parentLabel &&
+          remaining.some(r => r.label.toLowerCase() === next.parentLabel.toLowerCase());
+        if (parentStillPending) {
+          remaining.push(next);
+        } else {
+          orderedDefs.push(next);
+        }
+      }
+      orderedDefs.push(...remaining);
+
+      if (orderedDefs.length === 0) {
         if (addToStackMode) {
           addToStack(item.title, processedBody);
         } else {
           copyToClipboard(processedBody);
         }
       } else {
-        openVariableModal(item.title, processedBody, fieldDefs, addToStackMode);
+        openVariableModal(item.title, processedBody, orderedDefs, addToStackMode);
       }
     };
+
+    function getParentValue(parentLabel) {
+      const controls = document.querySelectorAll('#varFields input, #varFields select');
+      for (const ctrl of controls) {
+        if (ctrl.getAttribute('data-label').toLowerCase() === parentLabel.toLowerCase()) {
+          return ctrl.value.trim();
+        }
+      }
+      return '';
+    }
+
+    function resolveBranchOptions(field, parentVal) {
+      if (!field.branchMap) return [];
+      if (field.branchMap[parentVal]) return field.branchMap[parentVal];
+
+      const lowerKey = Object.keys(field.branchMap).find(k => k.toLowerCase() === parentVal.toLowerCase());
+      if (lowerKey) return field.branchMap[lowerKey];
+      if (field.branchMap['*']) return field.branchMap['*'];
+
+      const firstKey = Object.keys(field.branchMap)[0];
+      return firstKey ? field.branchMap[firstKey] : [];
+    }
+
+    function updateDependentFields() {
+      activeFieldDefs.forEach((field, i) => {
+        if (!field.parentLabel || !field.branchMap) return;
+        const selectEl = document.getElementById(`var_${i}`);
+        if (!selectEl) return;
+
+        const parentVal = getParentValue(field.parentLabel);
+        const newOptions = resolveBranchOptions(field, parentVal);
+        const prevVal = selectEl.value;
+
+        selectEl.innerHTML = newOptions
+          .map(opt => `<option value="${escapeHTML(opt)}">${escapeHTML(opt)}</option>`)
+          .join('');
+
+        if (newOptions.includes(prevVal)) {
+          selectEl.value = prevVal;
+        }
+      });
+      updateModalPreview();
+    }
+
+    function buildInterpolatedText() {
+      if (!pendingTemplate) return '';
+      let finalText = pendingTemplate;
+      const controls = document.querySelectorAll('#varFields input, #varFields select');
+      controls.forEach(ctrl => {
+        const rawToken = ctrl.getAttribute('data-token');
+        const escaped = rawToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        finalText = finalText.replace(new RegExp(`\\{\\{\\s*${escaped}\\s*\\}\\}`, 'g'), ctrl.value.trim());
+      });
+      return finalText;
+    }
+
+    function updateModalPreview() {
+      const previewEl = document.getElementById('modalPreviewText');
+      if (previewEl) previewEl.textContent = buildInterpolatedText();
+    }
 
     function openVariableModal(title, templateBody, fieldDefs, addToStackMode) {
       pendingTemplate = templateBody;
       pendingTitle = title;
       pendingAddToStack = addToStackMode;
+      activeFieldDefs = fieldDefs;
 
       document.getElementById('modalTitle').textContent = title;
       const pill = document.getElementById('modalModePill');
@@ -805,14 +962,18 @@
 
       const fieldsContainer = document.getElementById('varFields');
       fieldsContainer.innerHTML = fieldDefs.map((field, i) => {
-        if (field.options && field.options.length > 0) {
-          const optsHTML = field.options
+        const isDropdown = (field.options && field.options.length > 0) || Boolean(field.branchMap);
+        const depBadge = field.parentLabel ? `<span class="dep-tag">Depends on ${escapeHTML(field.parentLabel)}</span>` : '';
+
+        if (isDropdown) {
+          const initialOpts = field.options || [];
+          const optsHTML = initialOpts
             .map(opt => `<option value="${escapeHTML(opt)}">${escapeHTML(opt)}</option>`)
             .join('');
           return `
             <div class="field-group">
-              <label for="var_${i}">${escapeHTML(field.label)}</label>
-              <select id="var_${i}" data-token="${escapeHTML(field.rawToken)}">
+              <label for="var_${i}"><span>${escapeHTML(field.label)}</span>${depBadge}</label>
+              <select id="var_${i}" data-token="${escapeHTML(field.rawToken)}" data-label="${escapeHTML(field.label)}">
                 ${optsHTML}
               </select>
             </div>
@@ -820,11 +981,20 @@
         }
         return `
           <div class="field-group">
-            <label for="var_${i}">${escapeHTML(field.label)}</label>
-            <input type="text" id="var_${i}" data-token="${escapeHTML(field.rawToken)}" required autocomplete="off">
+            <label for="var_${i}"><span>${escapeHTML(field.label)}</span>${depBadge}</label>
+            <input type="text" id="var_${i}" data-token="${escapeHTML(field.rawToken)}" data-label="${escapeHTML(field.label)}" required autocomplete="off">
           </div>
         `;
       }).join('');
+
+      // Attach listeners so changes cascade through multi-level dependent fields
+      fieldsContainer.querySelectorAll('input, select').forEach(ctrl => {
+        ctrl.addEventListener('change', updateDependentFields);
+        ctrl.addEventListener('input', updateDependentFields);
+      });
+
+      // Populate initial dependent options based on default parent selections
+      updateDependentFields();
 
       modalEl.style.display = 'flex';
       setTimeout(() => document.getElementById('var_0').focus(), 20);
@@ -835,20 +1005,14 @@
       pendingTemplate = null;
       pendingTitle = '';
       pendingAddToStack = false;
+      activeFieldDefs = [];
       searchInput.focus();
     };
 
     window.submitVariables = function(e) {
       e.preventDefault();
       if (!pendingTemplate) return;
-      let finalText = pendingTemplate;
-      const controls = document.querySelectorAll('#varFields input, #varFields select');
-      controls.forEach(ctrl => {
-        const rawToken = ctrl.getAttribute('data-token');
-        const escaped = rawToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        finalText = finalText.replace(new RegExp(`\\{\\{\\s*${escaped}\\s*\\}\\}`, 'g'), ctrl.value.trim());
-      });
-
+      const finalText = buildInterpolatedText();
       const shouldStack = pendingAddToStack;
       const title = pendingTitle;
       closeModal();
@@ -944,7 +1108,7 @@
       render();
     });
 
-    // CRUD Operations (now sync automatically to Firestore)
+    // CRUD Operations
     window.saveSnippet = function() {
       const trigger = document.getElementById('inpTrigger').value.trim();
       const category = document.getElementById('inpCategory').value.trim() || 'General';
